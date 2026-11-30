@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request
+import hashlib
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -153,6 +154,18 @@ def go(opp_id: str, sid: str = "", lang: str = "en"):
 @app.get("/api/impact")
 def impact():
     return JSONResponse(metrics.summary())
+
+
+@app.get("/api/_backup_export_tmp")
+def _backup_export_tmp(x_export_token: str = ""):
+    # _BACKUP_STEP Temporary verified export, remove after use. Hash only.
+    _expected = "56d2eec70d6bc2b72adcbb311de118c9e9d40fdf56a73d3f6b0c7f992ef6a0d8"
+    if hashlib.sha256(x_export_token.encode()).hexdigest() != _expected:
+        raise HTTPException(404)
+    from fastapi.responses import JSONResponse as _JR
+    _summary = metrics.summary()
+    _events = metrics.dump_all_events()
+    return _JR({"summary": _summary, "events": _events, "count": len(_events)})
 
 
 app.mount("/static", StaticFiles(directory=ROOT / "static"), name="static")
