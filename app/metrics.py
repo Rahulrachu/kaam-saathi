@@ -80,8 +80,3 @@ class Metrics:
             "since": time.strftime("%Y-%m-%d", time.gmtime(first_ts)) if first_ts else None,
             "storage": "postgres" if self.pg else "sqlite",
         }
-
-
-    def dump_all_events(self) -> list:
-        rows = self._exec('SELECT ts, kind, sid, lang, value, ref FROM events ORDER BY ts')
-        return [{'ts': r[0], 'kind': r[1], 'sid': r[2], 'lang': r[3], 'value': r[4], 'ref': r[5]} for r in rows]
