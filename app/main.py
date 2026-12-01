@@ -192,7 +192,7 @@ def _full_dump_tmp(x_export_token: str = ""):
         _dbinfo = {"name": _dbrow[0], "version": _dbrow[1]}
         _cur.execute("SELECT table_schema, table_name FROM information_schema.tables WHERE table_schema NOT IN ('pg_catalog','information_schema') AND table_type='BASE TABLE' ORDER BY 1,2")
         _tbls = _cur.fetchall()
-        _cur.execute("SELECT table_schema, table_name, definition FROM pg_views WHERE schemaname NOT IN ('pg_catalog','information_schema') ORDER BY 1,2")
+        _cur.execute("SELECT schemaname, viewname, definition FROM pg_views WHERE schemaname NOT IN ('pg_catalog','information_schema') ORDER BY 1,2")
         _views = [{"schema": r[0], "name": r[1], "definition": r[2]} for r in _cur.fetchall()]
         _cur.execute("SELECT sequence_schema, sequence_name, data_type FROM information_schema.sequences WHERE sequence_schema NOT IN ('pg_catalog','information_schema') ORDER BY 1,2")
         _seqs = []
@@ -213,16 +213,19 @@ def _full_dump_tmp(x_export_token: str = ""):
         _funcs = [{"schema": r[0], "name": r[1]} for r in _cur.fetchall()]
         _cur.execute("SELECT n.nspname, t.typname, t.typtype FROM pg_type t JOIN pg_namespace n ON n.oid=t.typnamespace WHERE n.nspname NOT IN ('pg_catalog','information_schema') AND t.typtype IN ('e','c','r') ORDER BY 1,2")
         _types = [{"schema": r[0], "name": r[1], "kind": r[2]} for r in _cur.fetchall()]
-        _cur.execute("SELECT n.nspname, c.relname, t.tgname, pg_get_triggerdef(t.oid) FROM pg_trigger t JOIN pg_class c ON c.oid=t.tgrelid JOIN pg_namespace n ON n.oid=c.relnamespace WHERE NOT t.tgisinternal AND n.nspname NOT IN ('pg_catalog','information_schema') ORDER BY 1,2,3")
-        _trigs = [{"schema": r[0], "table": r[1], "name": r[2], "def": r[3]} for r in _cur.fetchall()]
+        try:
+            _cur.execute("SELECT n.nspname, c.relname, t.tgname, pg_get_triggerdef(t.oid) FROM pg_trigger t JOIN pg_class c ON c.oid=t.tgrelid JOIN pg_namespace n ON n.oid=c.relnamespace WHERE NOT t.tgisinternal AND n.nspname NOT IN ('pg_catalog','information_schema') ORDER BY 1,2,3")
+            _trigs = [{"schema": r[0], "table": r[1], "name": r[2], "def": r[3]} for r in _cur.fetchall()]
+        except Exception as _te:
+            _trigs = [{"error": str(_te)[:200]}]
         _tables = []
         for _sch, _tab in _tbls:
             _qual = f'{_qid(_sch)}.{_qid(_tab)}'
-            _cur.execute("SELECT a.attname, format_type(a.atttypid, a.atttypmod), a.attnotnull, pg_get_expr(d.adbin, d.adrelid) FROM pg_attribute a LEFT JOIN pg_attrdef d ON d.adrelid=a.attrelid AND d.adnum=a.attnum WHERE a.attrelid=%s::regclass AND a.attnum>0 AND NOT a.attisdropped ORDER BY a.attnum", [f'{_sch}.{_tab}'])
+            _cur.execute("SELECT a.attname, format_type(a.atttypid, a.atttypmod), a.attnotnull, pg_get_expr(d.adbin, d.adrelid) FROM pg_attribute a LEFT JOIN pg_attrdef d ON d.adrelid=a.attrelid AND d.adnum=a.attnum WHERE a.attrelid=%s::regclass AND a.attnum>0 AND NOT a.attisdropped ORDER BY a.attnum", (f'{_sch}.{_tab}',))
             _cols = [{"name": r[0], "type": r[1], "notnull": bool(r[2]), "default": r[3]} for r in _cur.fetchall()]
-            _cur.execute("SELECT conname, pg_get_constraintdef(oid) FROM pg_constraint WHERE conrelid=%s::regclass ORDER BY 1", [f'{_sch}.{_tab}'])
+            _cur.execute("SELECT conname, pg_get_constraintdef(oid) FROM pg_constraint WHERE conrelid=%s::regclass ORDER BY 1", (f'{_sch}.{_tab}',))
             _cons = [{"name": r[0], "def": r[1]} for r in _cur.fetchall()]
-            _cur.execute("SELECT indexname, indexdef FROM pg_indexes WHERE schemaname=%s AND tablename=%s ORDER BY 1", [_sch, _tab])
+            _cur.execute("SELECT indexname, indexdef FROM pg_indexes WHERE schemaname=%s AND tablename=%s ORDER BY 1", (_sch, _tab))
             _idx = [{"name": r[0], "def": r[1]} for r in _cur.fetchall()]
             _entry = {"schema": _sch, "name": _tab, "columns": _cols, "constraints": _cons, "indexes": _idx, "error": None}
             try:
